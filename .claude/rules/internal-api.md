@@ -40,7 +40,8 @@ two-space continuation indent are the original bullet formatting.
   - **`UrlPolicy::AiService` is the single exception, and `http.ai` is the single transport that
     has it.** Cleartext is permitted only when **every** address the host resolves to is in
     `IpRanges`' closed list (`0/8`, `10/8`, `127/8`, `169.254/16`, `172.16/12`, `192.168/16`, their
-    IPv4-mapped IPv6 forms, `::1/128`, `64:ff9b:1::/48`, `fe80::/64`). *Every* one, not one of them:
+    IPv4-mapped IPv6 forms, `::1/128`, `64:ff9b:1::/48`, `fd00::/8` — **not** the rest of `fc00::/7` —
+    and `fe80::/64`). *Every* one, not one of them:
     a name answering with both `127.0.0.1` and a public address is the DNS-rebinding shape, and an
     unresolvable name is refused rather than given the benefit of the doubt. The list is closed on
     purpose — CGNAT, multicast and the documentation ranges are **not** in it, because the test is

@@ -47,6 +47,7 @@ Grafida 0.4
 # [LOW] The window's title bar stayed light when Grafida started in dark mode (gh-92)
 # [LOW] Linux, KDE Plasma: the window's title bar stayed light in dark mode (gh-92)
 # [LOW] An AI proxy request with no HTTP method was sent on to the AI server instead of being refused (gh-89)
+# [LOW] A local AI server was refused over plain HTTP if its name had a unique-local IPv6 address (gh-90)
 
 Grafida 0.3
 ================================================================================

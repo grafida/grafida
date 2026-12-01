@@ -39,6 +39,9 @@ final class IpRangesTest extends TestCase
         yield 'IPv6 loopback' => ['::1'];
         yield 'IPv6 link-local' => ['fe80::1'];
         yield 'IPv6 link-local, far end of the /64' => ['fe80::ffff:ffff:ffff:ffff'];
+        yield 'IPv6 unique-local, bottom of fd00::/8' => ['fd00::'];
+        yield 'IPv6 unique-local, as a home router hands it out' => ['fd31:a6a4:665::849:ab4:d228:382'];
+        yield 'IPv6 unique-local, top of fd00::/8' => ['fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'];
         yield 'RFC 8215 local-use translation' => ['64:ff9b:1::1'];
         yield 'v4-mapped loopback' => ['::ffff:127.0.0.1'];
         yield 'v4-mapped RFC 1918' => ['::ffff:192.168.0.1'];
@@ -57,6 +60,12 @@ final class IpRangesTest extends TestCase
         yield 'not the /48 we allow' => ['64:ff9b:2::1'];
         yield 'NAT64 well-known prefix is not local-use' => ['64:ff9b::1'];
         yield 'v4-mapped public address' => ['::ffff:93.184.216.34'];
+        yield 'the unassigned half of fc00::/7, bottom' => ['fc00::1'];
+        yield 'just below the fd00::/8 block' => ['fcff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'];
+        yield 'just above the fd00::/8 block' => ['fe00::1'];
+        // 253 is 0xfd, but carried inside IPv6 these are still the public IPv4 address 253.0.0.1.
+        yield 'v4-mapped address starting with the 0xfd byte' => ['::ffff:253.0.0.1'];
+        yield 'v4-compatible address starting with the 0xfd byte' => ['::253.0.0.1'];
         // Unspecified addresses are not somewhere to send a request, and are
         // certainly not "the local machine" for this purpose.
         yield 'the IPv6 unspecified address' => ['::'];

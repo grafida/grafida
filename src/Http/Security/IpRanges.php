@@ -55,11 +55,18 @@ final class IpRanges
      * was asked for: the link-local *unicast* range actually in use is the first
      * /64, and the remainder of the /10 is not assigned to it.
      *
+     * Likewise `fd00::/8` rather than the whole unique-local `fc00::/7` of RFC
+     * 4193 (gh-90): the `fd` half is the locally assigned one that real networks
+     * use, the IPv6 counterpart of the RFC 1918 blocks. No assignment scheme was
+     * ever defined for the `fc` half, and the cjdns overlay network has taken it
+     * to address remote peers.
+     *
      * @var list<array{0: string, 1: int}>
      */
     private const V6_BLOCKS = [
         ['::1', 128],           // loopback
         ['64:ff9b:1::', 48],    // RFC 8215 local-use IPv4/IPv6 translation
+        ['fd00::', 8],          // RFC 4193 unique-local, locally assigned
         ['fe80::', 64],         // link-local unicast
     ];
 

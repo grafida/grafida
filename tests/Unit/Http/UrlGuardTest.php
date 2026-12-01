@@ -113,6 +113,22 @@ final class UrlGuardTest extends TestCase
             ->assertAllowed('http://localhost:11434/api/chat', UrlPolicy::AiService);
     }
 
+    public function testAiHttpToNameWithPrivateIpv4AndUniqueLocalIpv6IsAllowed(): void
+    {
+        $this->expectNotToPerformAssertions();
+
+        $this->guard(['gpubox.lan' => ['192.168.1.163', 'fd31:a6a4:665::849:ab4:d228:382']])
+            ->assertAllowed('http://gpubox.lan:1234/v1/chat/completions', UrlPolicy::AiService);
+    }
+
+    public function testAiHttpToNameAlsoHavingAGlobalIpv6IsRefused(): void
+    {
+        $this->expectException(InsecureUrlException::class);
+
+        $this->guard(['gpubox.lan' => ['192.168.1.163', 'fd31:a6a4:665::1', '2a02:587:6002:1600::1']])
+            ->assertAllowed('http://gpubox.lan:1234/v1/chat/completions', UrlPolicy::AiService);
+    }
+
     public function testAiHttpToPublicHostIsRefused(): void
     {
         $this->expectException(InsecureUrlException::class);

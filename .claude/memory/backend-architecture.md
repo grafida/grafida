@@ -32,7 +32,7 @@ The `src/` layout notes for the composition root, internal API, Joomla client, s
   `src/Http/Security/` is the **outbound-traffic policy**, enforced inside `HttpClient` so that no
   caller can forget it: `UrlPolicy` (`Site` = HTTPS, no exceptions; `AiService` = HTTPS *unless*
   every address the host resolves to is loopback/private/link-local), `IpRanges` (the closed list of
-  such blocks, v4 and v6-mapped), `DnsResolver`/`SystemDnsResolver`, and `UrlGuard`, which answers
+  such blocks: IPv4, which also covers its IPv6-mapped forms, and IPv6), `DnsResolver`/`SystemDnsResolver`, and `UrlGuard`, which answers
   both "may this be requested?" and "may this redirect be followed?".
   ⚠️ **Redirects are followed by hand, not by libcurl**, and each hop is vetted *before* it is
   contacted — `CURLOPT_FOLLOWLOCATION` resends the `Authorization` header to every hop inside one
