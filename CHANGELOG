@@ -1,6 +1,7 @@
 Grafida 0.4
 ================================================================================
 ! Grafida runs on its own native shell instead of Boson: ~0% CPU when idle, and the window never freezes (gh-82)
+! Front-end-only accounts are no longer supported, for security and privacy: use one with back-end access
 ! The app's address is now `shell://app` (was `boson://app`); AI servers with an origin allowlist must allow it
 + Distraction-free mode in the article editor: hides the sidebars, toolbar and title so only the editor remains
 + The About dialog shows the J!Awards 2026 finalist badge, linking to its Holopin verification page
@@ -21,7 +22,7 @@ Grafida 0.4
 ~ Colours follow the Akeeba brand palette (teal, warm greys) in light and dark mode, with readable contrast
 ~ Connection test no longer tries the never-valid /index.php/api URL
 ~ The Windows build no longer enables opcache, matching every other platform
-~ Documentation: how Authors can use Grafida on Joomla 5.4.8/6.1.3+ without back-end access
+~ Documentation: non-Super-Users with back-end access need Access Web Services on Joomla 5.4.11/6.2.1+ (gh-94)
 ~ Documentation: Linux needs a Hunspell dictionary per language for spell checking
 ~ Documentation: Linux needs `secret-tool` (`libsecret-tools` on Debian and Ubuntu) to keep tokens in the secret store
 ~ The documentation is published to Grafida.app over SFTP, replacing the copy into a sibling site repository
@@ -30,8 +31,11 @@ Grafida 0.4
 # [HIGH] The update check never offered a newer version: the update information gave it as "Grafida 0.3" (gh-92)
 # [HIGH] Linux: the app crashed on the first click that saved anything, e.g. saving a site or switching theme (gh-79)
 # [HIGH] Clicking a sidebar menu item while editing an article discarded unsaved changes without asking (gh-80)
+# [HIGH] Joomla 5.4.11/6.2.1+: users without access to the Users component could not connect a site (gh-94)
 # [HIGH] Publishing an article with a tag that did not exist on the site yet failed with "Invalid field: Parent"
-# [MEDIUM] Users without Edit State, such as Authors, got HTTP 500 updating an article that was ever published
+# [MEDIUM] Reloading site metadata failed for users who may not read access levels or languages (gh-94)
+# [MEDIUM] A missing permission was reported as a rejected API token when connecting a site (gh-94)
+# [MEDIUM] Users without Edit State got HTTP 500 updating an article that was ever published
 # [MEDIUM] Linux: the Automatic display mode ignored KDE Plasma's dark theme
 # [MEDIUM] The Automatic display mode missed an OS theme change while typing in the editor or in the background
 # [MEDIUM] Changing an AI tool, such as its AI service, only took effect after restarting Grafida

@@ -53,7 +53,9 @@ The `src/` layout notes for the composition root, internal API, Joomla client, s
   `probeApiBase()` remembers the first **connectivity** `HttpException` across the candidate bases
   and, when no candidate ever answers, rethrows it rather than reporting "no working API endpoint
   found" (gh-29) — offline must not be blamed on the URL. An auth failure (401/403 from a candidate
-  that did answer) still takes priority over a transport failure on another candidate.
+  that did answer) still takes priority over a transport failure on another candidate. A 401 (token)
+  and a 403 (permission) have different messages, and the 403 wins (gh-94). The probe route must be
+  readable by every Grafida user: see `.claude/rules/joomla-api-and-references.md`.
 - `src/Secret/` — OS secret stores (macOS `security`, Linux `secret-tool`, Windows DPAPI) + factory.
   Windows DPAPI runs through **`WindowsDpapi`** (a direct FFI call into `crypt32.dll`), **not** a
   `powershell.exe` spawn — see the Windows build note below for why (the multi-second UI stall).

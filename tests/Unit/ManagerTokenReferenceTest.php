@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace Grafida\Tests\Unit;
 
 use Grafida\Joomla\ApiClient;
+use Grafida\Http\HttpResponse;
 use Grafida\Joomla\ApiException;
 use Grafida\Reference\ReferenceRepository;
 use Grafida\Reference\ReferenceService;
@@ -26,10 +27,10 @@ use Joomla\Database\DatabaseInterface;
  * A token does not have to belong to a Super User: Joomla can issue API tokens
  * to a dedicated group, and that user's ordinary permissions still govern every
  * route. Every other test in the suite answers as a user who may do anything;
- * these answer as an Author — `core.admin` withheld — and pin that connecting
+ * these answer as a Manager — `core.admin` withheld — and pin that connecting
  * and reading reference data degrade rather than throw.
  */
-final class AuthorTokenReferenceTest extends TestCase
+final class ManagerTokenReferenceTest extends TestCase
 {
     private DatabaseInterface $db;
     private ReferenceRepository $repository;
@@ -67,7 +68,7 @@ final class AuthorTokenReferenceTest extends TestCase
         return new ReferenceService($this->repository, $sites, $api);
     }
 
-    public function testConnectingAsAnAuthorFindsTheApiBase(): void
+    public function testConnectingAsAManagerFindsTheApiBase(): void
     {
         $sites = new SiteService(new SiteRepository($this->db), new ApiClient(new JoomlaSiteTransport()), null);
 
@@ -78,20 +79,113 @@ final class AuthorTokenReferenceTest extends TestCase
 
     public function testATokenTheSiteRejectsIsReportedAsAnAuthenticationFailure(): void
     {
-        $transport = (new JoomlaSiteTransport())->deny('GET', 'users/levels');
-        $sites     = new SiteService(new SiteRepository($this->db), new ApiClient($transport), null);
+        $transport = (new JoomlaSiteTransport())->serve('GET', 'content/categories', new HttpResponse(
+            401,
+            '{"errors":[{"title":"Forbidden","code":401}]}',
+            ['Content-Type' => 'application/vnd.api+json'],
+        ));
+
+        $e = $this->connectionFailure($transport);
+
+        self::assertSame(401, $e->status);
+        self::assertStringContainsString('token was rejected', $e->getMessage());
+        self::assertStringContainsString('core.login.api', $e->getMessage());
+    }
+
+    /** gh-94: a 403 is a missing permission, and must not send the user to check their token. */
+    public function testAForbiddenConnectionNamesTheMissingPermission(): void
+    {
+        $e = $this->connectionFailure((new JoomlaSiteTransport())->deny('GET', 'content/categories'));
+
+        self::assertSame(403, $e->status);
+        self::assertStringContainsString('core.api', $e->getMessage());
+        self::assertStringContainsString('Access Web Services', $e->getMessage());
+        self::assertStringNotContainsString('token was rejected', $e->getMessage());
+    }
+
+    private function connectionFailure(JoomlaSiteTransport $transport): ApiException
+    {
+        $sites = new SiteService(new SiteRepository($this->db), new ApiClient($transport), null);
 
         try {
             $sites->create('Site', 'https://example.com', 'tok', allowInsecure: true);
-            self::fail('Expected an ApiException.');
         } catch (ApiException $e) {
-            self::assertStringContainsString('core.login.api', $e->getMessage());
-            self::assertSame(403, $e->status);
+            return $e;
         }
+
+        self::fail('Expected an ApiException.');
+    }
+
+    /**
+     * gh-94: from Joomla 5.4.11 / 6.2.1 every read needs core.api on its component. A site may allow
+     * it on Articles, Media and Tags only, in which case com_users, com_languages and
+     * com_templates all answer 403.
+     */
+    private static function contentOnlyUser(): JoomlaSiteTransport
+    {
+        return (new JoomlaSiteTransport())
+            ->deny('GET', 'users/levels')
+            ->deny('GET', 'languages/content')
+            ->deny('GET', 'templates/styles/site');
+    }
+
+    public function testConnectingNeedsNoAccessToUsersLanguagesOrTemplates(): void
+    {
+        $transport = self::contentOnlyUser();
+        $sites     = new SiteService(new SiteRepository($this->db), new ApiClient($transport), null);
+
+        $site = $sites->create('Site', 'https://example.com', 'tok', allowInsecure: true);
+
+        self::assertSame('https://example.com/api/index.php', $site->apiBase);
+        self::assertSame(0, $transport->requestsTo('GET', 'users/levels'));
+    }
+
+    public function testARefreshSurvivesForbiddenAccessLevelsAndLanguages(): void
+    {
+        $site    = $this->seedSite();
+        $service = $this->references(self::contentOnlyUser());
+
+        self::assertSame([], $service->accessLevels($site, true));
+        self::assertSame([], $service->contentLanguages($site, true));
+    }
+
+    /** Otherwise such a site counts as never fetched, and refreshes on every visit. */
+    public function testASiteWithForbiddenAccessLevelsAndLanguagesStillCountsAsFetched(): void
+    {
+        $site    = $this->seedSite();
+        $service = $this->references(self::contentOnlyUser());
+
+        $service->sync($site);
+
+        self::assertNotNull($service->fetchedAt($site));
+    }
+
+    public function testForbiddenAccessLevelsKeepTheCachedList(): void
+    {
+        $site = $this->seedSite();
+        $this->repository->put((int) $site->id, ReferenceService::KIND_LEVELS, [['id' => 2, 'title' => 'Cached']]);
+
+        $levels = $this->references(self::contentOnlyUser())->accessLevels($site, true);
+
+        self::assertSame('Cached', $levels[0]['title']);
+    }
+
+    /** Only a refusal is tolerated: a dead token must still reach the user. */
+    public function testAStrictRefreshOfAccessLevelsWithARejectedTokenThrows(): void
+    {
+        $site      = $this->seedSite();
+        $transport = (new JoomlaSiteTransport())->serve('GET', 'users/levels', new HttpResponse(
+            401,
+            '{"errors":[{"title":"Forbidden","code":401}]}',
+            ['Content-Type' => 'application/vnd.api+json'],
+        ));
+
+        $this->expectException(ApiException::class);
+        $this->references($transport)->accessLevels($site, true);
     }
 
     /** Connecting a site must never fail because the token cannot read one of its lists. */
-    public function testSyncCachesWhatAnAuthorCanReadWithoutThrowing(): void
+    public function testSyncCachesWhatAManagerCanReadWithoutThrowing(): void
     {
         $site    = $this->seedSite();
         $service = $this->references(new JoomlaSiteTransport());
@@ -110,11 +204,11 @@ final class AuthorTokenReferenceTest extends TestCase
     }
 
     /**
-     * The config route 403s for an author, so its kind is never cached. The
+     * The config route 403s for a Manager, so its kind is never cached. The
      * staleness check must not wait for it, or this site would be "never
      * fetched" forever and refresh on every visit.
      */
-    public function testAnAuthorSiteStillCountsAsFetchedWithoutTheConfigKind(): void
+    public function testAManagerSiteStillCountsAsFetchedWithoutTheConfigKind(): void
     {
         $site    = $this->seedSite();
         $service = $this->references(new JoomlaSiteTransport());
@@ -167,7 +261,7 @@ final class AuthorTokenReferenceTest extends TestCase
         self::assertSame([0], $fields[0]['assigned_cat_ids']);
     }
 
-    public function testAFieldItemTheAuthorCanReadKeepsItsCategoryAssignment(): void
+    public function testAFieldItemTheManagerCanReadKeepsItsCategoryAssignment(): void
     {
         $site = $this->seedSite();
 

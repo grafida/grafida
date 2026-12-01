@@ -74,7 +74,7 @@ final class ReferenceService
     /** @return list<array<string, mixed>> */
     public function accessLevels(Site $site, bool $refresh = false, bool $bestEffort = false): array
     {
-        return $this->load($site, self::KIND_LEVELS, $refresh, $bestEffort, fn (string $b, string $t) => $this->api->listAccessLevels($b, $t));
+        return $this->load($site, self::KIND_LEVELS, $refresh, $bestEffort, fn (string $b, string $t) => $this->api->listAccessLevels($b, $t), optional: true);
     }
 
     /** @return list<array<string, mixed>> */
@@ -140,7 +140,7 @@ final class ReferenceService
      */
     public function contentLanguages(Site $site, bool $refresh = false, bool $bestEffort = false): array
     {
-        return $this->load($site, self::KIND_LANGUAGES, $refresh, $bestEffort, fn (string $b, string $t) => $this->api->listContentLanguages($b, $t));
+        return $this->load($site, self::KIND_LANGUAGES, $refresh, $bestEffort, fn (string $b, string $t) => $this->api->listContentLanguages($b, $t), optional: true);
     }
 
     /**
@@ -269,10 +269,14 @@ final class ReferenceService
 
     /**
      * @param callable(string, string): list<array<string, mixed>> $fetch
+     * @param bool $optional A list the user may be refused (HTTP 403) on a healthy site: since
+     *                       Joomla 5.4.11 / 6.2.1 reading it needs core.api on com_users or
+     *                       com_languages. A refusal then keeps the cached list (or an empty one)
+     *                       and records it as fetched, even for a strict caller.
      *
      * @return list<array<string, mixed>>
      */
-    private function load(Site $site, string $kind, bool $refresh, bool $bestEffort, callable $fetch): array
+    private function load(Site $site, string $kind, bool $refresh, bool $bestEffort, callable $fetch, bool $optional = false): array
     {
         if ($site->id === null) {
             return [];
@@ -298,6 +302,13 @@ final class ReferenceService
         try {
             $data = $fetch($site->apiBase, $token);
         } catch (ApiException | HttpException $e) {
+            if ($optional && $e instanceof ApiException && $e->status === 403) {
+                $data = $this->cachedOrEmpty($site->id, $kind);
+                $this->repository->put($site->id, $kind, $data);
+
+                return $data;
+            }
+
             // Best-effort callers (opening the editor, connecting a site) fall
             // back to the cached copy rather than blanking the whole sidebar or
             // failing the connection; strict callers (the manual refresh button)

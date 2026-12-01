@@ -16,7 +16,7 @@ Neither rule is better than the other; they are a decision about what you want y
 
 ## Telling Grafida which rule applies
 
-Grafida tries to read the **Unicode Aliases** option from your site. Joomla only lets a Super User's API Token read Global Configuration, so if you connect with a less privileged user — which is the [recommended way to work](Custom-API-Access) — the answer comes back as “access denied” and Grafida has to guess. It guesses “off”, which is Joomla's own default and therefore right for most sites, but wrong for yours if you have turned it on.
+Grafida tries to read the **Unicode Aliases** option from your site. Joomla only lets a Super User's API Token read Global Configuration, so if you connect with a less privileged user, such as a [Manager or an Administrator](Custom-API-Access), the answer comes back as “access denied” and Grafida has to guess. It guesses “off”, which is Joomla's own default and therefore right for most sites, but wrong for yours if you have turned it on.
 
 The **Site uses Unicode Aliases** setting in the [site's settings](Sites) is how you say so:
 

@@ -26,7 +26,7 @@ use Grafida\Http\Transport;
  *
  * Routes used (all relative to "{apiBase}/v1"):
  *   GET    content/articles            POST content/articles   PATCH content/articles/{id}
- *   GET    content/categories
+ *   GET    content/categories          (also the connection probe)
  *   GET    tags                        POST tags
  *   GET    users/levels
  *   GET    fields/content/articles
@@ -125,11 +125,15 @@ final class ApiClient
     public function probeApiBase(string $root, string $token): string
     {
         $authError    = null;
+        $accessError  = null;
         $transportErr = null;
 
         foreach (self::candidateBases($root) as $base) {
             try {
-                $response = $this->raw('GET', $base . '/v1/users/levels', $token);
+                // The probe must be a route every Grafida user can read. Since Joomla 5.4.11 /
+                // 6.2.1 each read needs core.api on the component it routes to, so this one
+                // asks com_content (where Grafida cannot work without it) and nothing else.
+                $response = $this->raw('GET', $base . '/v1/content/categories?page%5Blimit%5D=1', $token);
             } catch (HttpException $e) {
                 // Remember the first "could not reach the host at all" failure: if no
                 // candidate base ever answers, that is the honest explanation, not
@@ -146,13 +150,27 @@ final class ApiClient
             }
 
             // Reached a Joomla API endpoint, but the token/permission is wrong.
-            if (($response->status === 401 || $response->status === 403) && $this->looksLikeJsonApi($response)) {
+            if ($response->status === 401 && $this->looksLikeJsonApi($response)) {
                 $authError = new ApiException(
-                    'The site was reached but the API token was rejected. Check the token and that the user has the "core.login.api" permission.',
+                    'The site was reached but the API token was rejected. Check the token and that the user has the "core.login.api" permission (Web Services Login).',
                     $response->status,
                     $this->extractErrors($response)
                 );
             }
+
+            // A 403 means the token was accepted: what is missing is a permission.
+            if ($response->status === 403 && $this->looksLikeJsonApi($response)) {
+                $accessError = new ApiException(
+                    'The site was reached and accepted the API token, but this user may not read articles through the API. On Joomla 5.4.11, 6.2.1 and later, a user who is not a Super User needs back-end access and the "core.api" permission (Access Web Services).',
+                    $response->status,
+                    $this->extractErrors($response)
+                );
+            }
+        }
+
+        // The refusal wins: it proves that one of the bases did accept the token.
+        if ($accessError !== null) {
+            throw $accessError;
         }
 
         if ($authError !== null) {
@@ -252,7 +270,7 @@ final class ApiClient
                 throw $e;
             }
 
-            // A user without Edit State (an Author) gets a bare HTTP 500 editing an article that has
+            // A user without Edit State gets a bare HTTP 500 editing an article that has
             // ever been published. The PATCH backfills every column we omit from the stored record,
             // and ArticleModel::getForm() disables publish_up/publish_down for such a user, so the
             // stored date fails validation ("Invalid field: Start Publishing" — shown only with
@@ -354,12 +372,12 @@ final class ApiClient
      * {@see \Grafida\Reference\TemplateDiscovery} to scan.
      *
      * The route is served by `plg_webservices_templates` (enabled out of the
-     * box). Joomla's API puts no permission check on reads, so any token
-     * holder — an Author included — gets an answer (measured on 5.4.10, 6.1.4
-     * and 6.2.0 by `tests/lab/joomla-acl`). It may still fail — the plugin can
-     * be disabled, a third-party extension can guard the route — so callers
-     * must treat a thrown {@see ApiException} as "unknown" rather than as a
-     * failure.
+     * box). Before Joomla 5.4.11 / 6.2.1 any token holder gets an answer; from
+     * those releases on it needs `core.api` on com_templates, which a site may
+     * not allow (measured by `tests/lab/joomla-acl`). It can also fail because
+     * the plugin is disabled or a third-party extension guards the route, so
+     * callers must treat a thrown {@see ApiException} as "unknown" rather than
+     * as a failure.
      *
      * @return list<array<string, mixed>>
      */
@@ -374,8 +392,8 @@ final class ApiClient
      * `GET v1/config/application` serves `configuration.php` — including the
      * database password and the site secret — so this deliberately returns a
      * single named value rather than the whole map: nothing we do not ask for
-     * can end up cached on disk. The route also needs `core.admin`, which an
-     * article author will not have, so a caller must treat a thrown
+     * can end up cached on disk. The route also needs `core.admin`, which a
+     * Manager will not have, so a caller must treat a thrown
      * {@see ApiException} (403) as "unknown", not as a failure.
      *
      * The view paginates (defaulting to 20 items) and reads the `offset` and

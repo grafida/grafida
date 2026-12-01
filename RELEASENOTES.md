@@ -2,6 +2,11 @@
 
 ### Highlights
 
+* **Accounts without back-end access are no longer supported.** For security and privacy reasons,
+  connect Grafida with a Super User, or with an account which has back-end access (e.g. a Manager or
+  an Administrator) set up as described in
+  [Custom API access](https://grafida.app/docs/desktop/Custom-API-Access.html). A front-end user
+  with API access can read data well beyond their role, such as your site's list of user accounts.
 * **Grafida runs on its own native shell.** Up to 0.3 Grafida ran on Boson, a third-party PHP
   desktop runtime. It now runs in a native shell of its own, with the PHP back end as a separate
   worker process. Idle CPU use drops to near 0%, and the window stays responsive while Grafida
@@ -43,8 +48,7 @@
   ([gh-80](https://github.com/grafida/grafida/issues/80)).
 * Publishing an article with a tag that did not exist on the site yet failed with "Invalid field:
   Parent".
-* Users without Edit State, such as Authors, got HTTP 500 updating an article that was ever
-  published.
+* Users without Edit State got HTTP 500 updating an article that was ever published.
 * **Linux:** the Automatic display mode ignored KDE Plasma's dark theme.
 * The Automatic display mode missed an OS theme change while you were typing in the editor, or while
   Grafida was in the background.
@@ -86,6 +90,7 @@ task-manager pin you made for 0.3 stops working, so pin Grafida again after the 
 ### CHANGELOG
 
 * ‼️ Grafida runs on its own native shell instead of Boson: ~0% CPU when idle, and the window never freezes (gh-82)
+* ‼️ Front-end-only accounts are no longer supported, for security and privacy: use one with back-end access
 * ✨ Distraction-free mode in the article editor: hides the sidebars, toolbar and title so only the editor remains
 * ✨ The update check no longer offers a release that does not support this computer's OS, processor or OS version (gh-92)
 * ✨ Intel Macs: a macOS x86_64 build (macOS 12 or later), until Apple drops Intel (gh-92)
@@ -101,7 +106,7 @@ task-manager pin you made for 0.3 stops working, so pin Grafida again after the 
 * ✏️ Settings is split into General, Editor, AI Assistant and Advanced tabs; long explanations fold away
 * ✏️ Connection test no longer tries the never-valid /index.php/api URL
 * ✏️ The Windows build no longer enables opcache, matching every other platform
-* ✏️ Documentation: how Authors can use Grafida on Joomla 5.4.8/6.1.3+ without back-end access
+* ✏️ Documentation: non-Super-Users with back-end access need Access Web Services on Joomla 5.4.11/6.2.1+ (gh-94)
 * ✏️ Documentation: Linux needs a Hunspell dictionary per language for spell checking
 * ✏️ Documentation: Linux needs `secret-tool` (`libsecret-tools` on Debian and Ubuntu) to keep tokens in the secret store
 * ✏️ The documentation is published to Grafida.app over SFTP, replacing the copy into a sibling site repository
@@ -111,7 +116,7 @@ task-manager pin you made for 0.3 stops working, so pin Grafida again after the 
 * 🐞 [HIGH] Linux: the app crashed on the first click that saved anything, e.g. saving a site or switching theme (gh-79)
 * 🐞 [HIGH] Clicking a sidebar menu item while editing an article discarded unsaved changes without asking (gh-80)
 * 🐞 [HIGH] Publishing an article with a tag that did not exist on the site yet failed with "Invalid field: Parent"
-* 🐞 [MEDIUM] Users without Edit State, such as Authors, got HTTP 500 updating an article that was ever published
+* 🐞 [MEDIUM] Users without Edit State got HTTP 500 updating an article that was ever published
 * 🐞 [MEDIUM] Linux: the Automatic display mode ignored KDE Plasma's dark theme
 * 🐞 [MEDIUM] The Automatic display mode missed an OS theme change while typing in the editor or in the background
 * 🐞 [MEDIUM] Changing an AI tool, such as its AI service, only took effect after restarting Grafida

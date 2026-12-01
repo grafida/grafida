@@ -15,7 +15,7 @@ Grafida tried to have with your site.
 
 Joomla's Web Services API can live at more than one URL, depending on whether your server has URL
 rewriting enabled and how it is configured. Grafida therefore does not guess: it tries each
-possibility in turn, asking for a harmless resource (the list of view access levels), and uses the
+possibility in turn, asking for a harmless resource (one article category), and uses the
 first one that answers like a Joomla API.
 
 Given a site URL of `https://www.example.com`, the candidates are, in order:
@@ -32,6 +32,16 @@ masked in all of it, exactly as it is in the [Request Log](Request-Log).
 
 ## Reading the result
 
+### “The site was reached and accepted the API token, but this user may not read articles”
+
+Your token is fine. The account is missing a permission. On Joomla 5.4.11, 6.2.1 and later, a user
+who is not a Super User needs **Access Web Services**. Ask your site's Super User to follow
+[Custom API access](Custom-API-Access), which is only meant for accounts with back-end access. On a
+site that has only just been updated to one of these releases, check this even if Grafida used to
+work.
+
+Grafida versions earlier than 0.4 report this as a rejected token.
+
 ### “The site was reached but the API token was rejected”
 
 Your site answered, and answered as a Joomla API — the URL is right. The problem is the token or
@@ -45,8 +55,8 @@ the account behind it.
 * Check that the plugins listed in [Connect a Site](Connect-a-Site) are all published — in
   particular **API Authentication - Web Services Joomla Token**.
 * Check that the user account itself is not **blocked**.
-* If the account is not a Super User, it needs the **Web Services Login** permission. See
-  [Custom API access](Custom-API-Access).
+* If the account is not a Super User, it needs back-end access and the **Web Services Login**
+  permission. See [Custom API access](Custom-API-Access).
 
 Two less obvious causes, both of which invalidate a token that used to work:
 
@@ -173,12 +183,10 @@ purpose, because the fix is elsewhere.
 
 ## Things that look like connection problems but are not
 
-**“Access denied” when publishing.** The connection is fine; Joomla is refusing the operation. On
-Joomla 5.4.8, 6.1.3 and later, an account without the **Access Administration Interface** permission
-on Articles (and on Media and Tags, for images and new tags) cannot create or edit anything through
-the API at all — the API Access group described in [Custom API access](Custom-API-Access) needs it.
-Otherwise, a non-Super-User account is limited by its own user groups: an Author cannot edit someone
-else's article, and an article they publish is saved unpublished instead.
+**“Access denied” when publishing.** The connection is fine; Joomla is refusing the operation. An
+account that is not a Super User must have back-end access and be set up as described in
+[Custom API access](Custom-API-Access). Even then, it is limited by the permissions of its own user
+groups.
 
 **Categories or tags are missing or out of date.** Grafida is drawing them from its local copy.
 Press **Reload metadata** — on the Sites view, on the Articles view, or in the editor's properties

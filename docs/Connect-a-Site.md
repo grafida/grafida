@@ -7,9 +7,9 @@ You can connect multiple sites to Grafida by repeating this process for each sit
 ## Preparing the Joomla site
 
 > [!IMPORTANT]
-> If you are not a Super User on the site you are connecting to, please ask a Super User to follow the instructions in this documentation section _as well as_ those in the [Custom API Access](Custom-API-Access).
+> You need to be a Super User, or a user with **back-end access** (for example a Manager or an Administrator). For security and privacy reasons, Grafida does not support accounts which can only log into your site's front-end.
 >
-> **Joomla 5.4.8, 6.1.3 and later need one more permission for non-Super-Users to create or edit content through the API**: Access Administration Interface on Articles, Media and Tags. This does not give them back-end access. [Custom API Access](Custom-API-Access) explains how to set it up.
+> If you are not a Super User on the site you are connecting to, please ask a Super User to follow the instructions in this documentation section _as well as_ those in the [Custom API Access](Custom-API-Access).
 
 Make sure the necessary plugins are published on your site.
 
@@ -29,26 +29,14 @@ Make sure the necessary plugins are published on your site.
 
 ## Get the Joomla API token
 
-If you are a Super User:
-
 * Log into your site's backend (`administrator`).
 * Click on the User Menu drop-down in the top right corner.
 * Click on Edit Account.
-* Click on the Joomla API Token tab.
+* Click on the Joomla API Token tab. If you are not a Super User and you do not see this tab, ask your site's Super User to follow [Custom API Access](Custom-API-Access).
 * Set Active to Yes
 * Click on Save
 * You now see a Token field. Copy its contents. This is your personal Joomla API token. _Keep it safe_. It is your username and password all rolled into one, and it bypasses Multi-factor Authentication (MFA). We recommend keeping it in your password manager. Grafida keeps its own copy in your operating system's secret store, not in its database — see [Secrets security](Secrets-Security).
 * Click on the Close button to dismiss this page.
-
-If you are not a Super User, you need to get your API token after logging into the site's frontend and going to your user account's Edit Profile page. This is site-specific. If you're unsure how to get there, please ask your site's Super User.
-
-Then, you need to do this:
-
-* Find the Joomla API Token heading.
-* Set Active to Yes under the Joomla API Token
-* Click on Save
-* The page should reload. If not, go back to the Profile Edit page.
-* You now see a Token field under the Joomla API Token heading. Copy its contents. This is your personal Joomla API token.
 
 ## Set up a site in Grafida
 

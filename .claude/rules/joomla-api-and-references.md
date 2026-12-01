@@ -93,7 +93,7 @@ what we cache about a site, and the API contracts that govern reading it. Verbat
   `unicodeSlugs()` caches one Global Configuration value under the `config` kind — `unicodeslugs`,
   the "Unicode Aliases" option, which the alias preview needs (see `src/Article/`). It is the one
   thing here that is **never strict**, whatever the caller asks: `GET v1/config/application` needs
-  `core.admin`, which an article author normally lacks, so a 403 is the healthy case for most sites
+  `core.admin`, which anyone but a Super User normally lacks, so a 403 is the healthy case for most sites
   and must not fail the manual refresh — an unreadable value degrades to the cached answer, then to
   `false` (Joomla's default). `ApiClient::getConfigValue()` returns a **single named** value, not
   the map: that route serves `configuration.php`, secret and database password included, so nothing
@@ -119,37 +119,41 @@ what we cache about a site, and the API contracts that govern reading it. Verbat
   server rules. (`{siteRoot}/index.php/api` never works — the API application lives in `/api` — so
   it is not probed, though `normaliseRoot()` still strips it from a pasted URL.) `ApiClient` normalises any pasted URL to the bare root and **probes** to find
   the working base, persisting it per site.
-- Auth header: `Authorization: Bearer <token>` (also sends `X-Joomla-Token`). User needs `core.login.api`.
+- Auth header: `Authorization: Bearer <token>` (also sends `X-Joomla-Token`). User needs `core.login.api`
+  (without it, or with a bad token, the answer is **401**; a missing permission is **403**).
 - **A token-bearing user is not necessarily a Super User.** `plg_user_token`'s `allowedUserGroups`
-  defaults to `"8"` (Super Users), but an administrator can allow a dedicated group to receive tokens
-  and grant it `core.login.api`; see `docs/Custom-API-Access.md`. The user's normal Joomla permissions
-  still govern every API operation. Treat admin-only routes as optional: they may return 403 for a
-  non-Super-User token, so callers must degrade rather than throw. Everything below about what such a
-  user may do was **measured, not read off the source**, by `tests/lab/joomla-acl/run.sh` — identical
-  on 5.4.10, 6.1.4 and 6.2.0. Re-run it rather than reasoning afresh when a Joomla release touches
-  the API's access checks.
-  - ⚠️ **Since 5.4.8 / 6.1.3 every API *write* needs `core.manage` (Access Administration Interface)
-    on the component** as well as Create/Edit/Delete — `ApiController::allowAdd()`/`allowEdit()`/
-    `allowDelete()`, and the com_categories/com_fields/com_media overrides. **Reads are not gated at
-    all** (no check in `displayList()`/`displayItem()`), which is why `templates/styles/site` answers an
-    Author; `config/application` is the exception, its own controller demands `core.admin`.
-  - ⚠️ **`core.manage` is not back-end access.** `AdministratorApplication` refuses anyone without
-    `core.login.admin` (Administrator Login) before any component is dispatched, so the documented
-    recipe — an API Access group with `core.login.api` globally and `core.manage` on com_content,
-    com_media and com_tags, no `core.login.admin` — publishes and is still turned away at
-    `/administrator`. Do not let documentation drift back to "Authors need back-end access".
-  - **What such an Author still cannot do:** publish (`state: 1` is saved as `0`, HTTP 200, no error —
-    and `assertArticleSaved()` does not look at `state`, so Grafida reports success); overwrite,
-    rename or delete media (com_media's edit/delete need `core.edit`/`core.delete`, site-wide); edit
-    anyone else's record. New tags and categories they create are saved unpublished. **Custom field
-    values are dropped silently** without `core.edit.value` on com_content (`FieldsHelper::
-    canEditFieldValue()`), so the recipe grants it.
-  - **What it lets them do that the front-end does not:** create article categories and custom fields
-    (both unpublished). `CategoriesController`/`FieldsController::allowAdd()` check the same
-    `core.manage` + `core.create` on com_content an article does, so it cannot be split off.
-  - ⚠️ **Category-level `core.create` is not enforced on article creation over the API.**
-    `allowAdd()` passes if the user may create in *any* category and nothing checks the posted
-    `catid`, so per-category ACL is no way to confine a token holder.
+  defaults to `"8"` (Super Users), but an administrator can allow another group. The user's normal
+  Joomla permissions still govern every API operation. Treat admin-only routes as optional: they may
+  return 403 for a non-Super-User token, so callers must degrade rather than throw.
+  - ⚠️ **Support policy: Super Users and back-end accounts only.** Grafida 0.4 and later do not
+    support front-end-only accounts, for security and privacy reasons: an API user can read far more
+    than a front-end role implies, the site's list of user accounts included. **Never document, or
+    suggest, giving a front-end user API access.** `docs/Custom-API-Access.md` is the one recipe: a
+    group for back-end users with Web Services Login and Access Web Services (`core.api`) in Global
+    Configuration, Edit Custom Field Value on Articles, and API tokens allowed for it. Tests and the
+    lab use a **Manager** as the non-Super-User.
+  - The facts below were **measured** by `tests/lab/joomla-acl/run.sh` on 5.4.10, 5.4.11, 6.1.4 and
+    6.2.1. Re-run it rather than reasoning afresh when a Joomla release touches the API's access
+    checks.
+  - ⚠️ **5.4.11 / 6.2.1 gate the API with `core.api` (Access Web Services), reads included** (gh-94).
+    `ApiDispatcher::checkAccess()` asks it of the component each non-public request routes to (for
+    com_categories and com_fields, the component owning the content). 6.0.x and 6.1.x do not have it.
+  - ⚠️ **So every Grafida read has a component**, and a site may allow only some: articles,
+    categories and custom fields → com_content; tags → com_tags; media → com_media; `users/levels` →
+    com_users; `languages/content` → com_languages; `templates/styles/site` → com_templates. **A new
+    route outside com_content/com_media/com_tags must degrade on a 403**: the connection probe is
+    therefore `content/categories?page[limit]=1`, access levels and languages go through
+    `ReferenceService::load(optional: true)` (a 403 keeps the cache, or caches an empty list so the
+    site counts as fetched), and the SPA's `preserveUnknownOption()` keeps an article's access and
+    language when the list lacks them.
+  - **Before 5.4.11 / 6.2.1**: reads have no permission check (`config/application` excepted, which
+    needs `core.admin` everywhere). Since 5.4.8 / 6.1.3 every API *write* needs `core.manage`
+    (Access Administration Interface) on the component as well as Create/Edit/Delete. A default
+    Manager lacks it on com_tags, so cannot create a tag.
+  - **Custom field values are dropped silently** without `core.edit.value` on com_content
+    (`FieldsHelper::canEditFieldValue()`), which a default Manager lacks, so the recipe grants it.
+  - A user without Edit State gets a bare HTTP 500 updating an article that was ever published,
+    unless the PATCH sends `publish_up` / `publish_down` as null (`ApiClient` retries that way).
 - Articles: `POST/PATCH /v1/content/articles[/{id}]`. **Write bodies are a flat
   top-level JSON object of field values** — Joomla's JSON:API `{data:{type,attributes}}`
   envelope is for *responses only*; wrapping a write makes Joomla bind nothing and
@@ -209,9 +213,9 @@ what we cache about a site, and the API contracts that govern reading it. Verbat
   `GET /v1/media/adapters` lists the filesystems (`provider_id`, `name`, `path` like
   `local-images:/`); a folder in the path is created by `File::write()` as needed.
 - Template styles: `GET /v1/templates/styles/site` (the `webservices/templates` plugin, **enabled out of
-  the box** — `base.sql`'s `plg_webservices_templates` row has `enabled = 1`). Like every API read it
-  has no permission check, so an Author's token gets a 200 too (an earlier version of this note said
-  it needed `core.manage` on com_templates; the lab showed otherwise). Still treat it as optional —
+  the box** — `base.sql`'s `plg_webservices_templates` row has `enabled = 1`). Before 5.4.11 / 6.2.1 it has no
+  permission check; from those releases it needs `core.api` on
+  com_templates. Still treat it as optional —
   the plugin can be disabled. The list view
   renders `id`, `template`, `title`, `home`, `client_id`, …; `template` is the template's **directory
   name** and `home` is `"1"` for the site default, a **language tag** for a multilingual site's
@@ -220,7 +224,7 @@ what we cache about a site, and the API contracts that govern reading it. Verbat
   special case because `page[limit]=0` divides by zero there).
   This is the **only** way to learn a child template's name — see `src/Reference/`.
 - Global Configuration: `GET /v1/config/application` (the `webservices/config` plugin) needs
-  **`core.admin`** — a plain author's token gets a 403, so treat it as optional. Its view does not
+  **`core.admin`** — a Manager's token gets a 403, so treat it as optional. Its view does not
   serve one resource with all the settings: it emits **one single-attribute resource per key**, all
   sharing the same id, and **paginates** them (default limit 20) — so a caller must send
   `page[offset]` *and* `page[limit]` (it reads both without individual defaults) and scan the items.

@@ -35,14 +35,14 @@ use Joomla\Database\DatabaseInterface;
 /**
  * Publishing with a token whose user is not a Super User.
  *
- * The Author profile itself withholds only the admin-only routes, which a
- * publish never calls; what an author can do beyond that depends on the site's
+ * The Manager profile itself withholds only the admin-only routes, which a
+ * publish never calls; what a Manager can do beyond that depends on the site's
  * permission set. So the cases that matter here deny the *specific* write that
  * would be refused (a new tag, a media upload, the article itself) and pin what
  * a publish does about it: it fails with the site's 403 and, crucially, leaves
  * the article unwritten rather than publishing a half-built one.
  */
-final class AuthorTokenPublishTest extends TestCase
+final class ManagerTokenPublishTest extends TestCase
 {
     private const API = 'https://example.com/api/index.php';
 
@@ -102,8 +102,8 @@ final class AuthorTokenPublishTest extends TestCase
             id: null,
             siteId: 1,
             remoteId: $remoteId,
-            title: 'Author article',
-            alias: 'author-article',
+            title: 'Manager article',
+            alias: 'manager-article',
             catid: null,
             access: 1,
             language: '*',
@@ -131,7 +131,7 @@ final class AuthorTokenPublishTest extends TestCase
         return [];
     }
 
-    public function testAnAuthorPublishesAnArticleUsingAnExistingTag(): void
+    public function testAManagerPublishesAnArticleUsingAnExistingTag(): void
     {
         $transport = new JoomlaSiteTransport();
 
@@ -213,7 +213,7 @@ final class AuthorTokenPublishTest extends TestCase
         self::assertSame(1, $transport->requestsTo('POST', 'content/articles'));
     }
 
-    /** An author editing an article that is not theirs: the site's refusal reaches the caller intact. */
+    /** A Manager refused an edit to an article: the site's refusal reaches the caller intact. */
     public function testAForbiddenArticleWriteSurfacesTheSitesStatus(): void
     {
         $transport = (new JoomlaSiteTransport())->deny('PATCH', 'content/articles/9');

@@ -5,7 +5,7 @@
 # @copyright Copyright (c) 2026 Nicholas K. Dionysopoulos
 # @license   GNU General Public License version 3, or later
 #
-# Joomla API permissions lab: what can a NON-Super-User do to a real Joomla site through the API
+# Joomla API permissions lab: what can a back-end user who is NOT a Super User do to a real Joomla site through the API
 # Grafida uses? See README.md for the questions it answers and how to read the output.
 #
 # Usage:
@@ -175,9 +175,6 @@ admin_login() {
 	if printf '%s' "${home}" | grep -q 'task=logout'; then LOGIN=in; else LOGIN=out; fi
 }
 
-# HTTP status of a back-end page for the session admin_login() left in ADMIN_JAR.
-admin_page() { curl -s -o /dev/null -w '%{http_code}' -c "${ADMIN_JAR}" -b "${ADMIN_JAR}" "${SITE}/administrator/index.php?$1"; }
-
 # ---------------------------------------------------------------------------------------------------
 # Checks
 # ---------------------------------------------------------------------------------------------------
@@ -215,6 +212,16 @@ run_version() {
 	mkdir -p "${WWW}"
 	unzip -q -o "${zip}" -d "${WWW}"
 
+	# Which permission gates the API? Joomla 5.4.11+ and 6.2.1+ have "Access Web Services" (core.api),
+	# checked for every non-public request, reads included. Detected by the feature, not the version number
+	# (6.0.x and 6.1.x never got it). Before that it is "Access Administration Interface" (core.manage),
+	# checked on writes only.
+	local HAS_API=0 GATE=core.manage
+	if grep -q 'function getActiveRoute' "${WWW}/libraries/src/Application/ApiApplication.php"; then
+		HAS_API=1 GATE=core.api
+	fi
+	log "Joomla ${JOOMLA}: the API is gated by ${GATE}"
+
 	if [ -x "${E2E_IMAGES}" ]; then
 		"${E2E_IMAGES}" ensure php "${PHP_VERSION}" >/dev/null
 		"${E2E_IMAGES}" ensure web "${APACHE_VERSION}" >/dev/null
@@ -231,48 +238,35 @@ run_version() {
 	ADMIN_ID="$(sql "SELECT id FROM jos_users WHERE username = 'admin'")"
 	ADMIN="$(mint_token "${ADMIN_ID}")"
 
-	# Groups:
-	#   BASE  child of Author: the pre-5.4.8 recipe, API Login only
-	#   A     child of Public: the recipe docs/Custom-API-Access.md documents, laid out the way it
-	#         documents it — API Login + Access Administration Interface on Articles, Media and Tags,
-	#         given to a user who is in Author AS WELL (Joomla combines the groups' permissions)
-	#   B     child of Author: A's rights + Administrator Login
-	#   CATS  child of Registered: A's component rights, but Create / Edit Own on ONE category only
-	local BASE A B CATS g
-	for g in "Lab API Login Only:3" "Lab API Access:1" "Lab Config B:3" "Lab Category Scoped:2"; do
-		api "${ADMIN}" POST users/groups "{\"title\":\"${g%%:*}\",\"parent_id\":${g##*:}}"
-		[ "${CODE}" = 200 ] || die "Could not create group ${g%%:*}: $(jerr)"
+	# Both lab users are Managers: Grafida supports back-end accounts only.
+	#   base     Manager + "Lab API Login Only": Web Services Login and nothing else
+	#   manager  Manager + the group docs/Custom-API-Access.md documents, laid out the way it documents
+	#            it: a child of Public with Web Services Login and, where it exists, Access Web
+	#            Services, both in Global Configuration. Its third permission, Edit Custom Field Value
+	#            on Articles, is granted mid-run, to measure what happens without it
+	local BASE RECIPE g
+	for g in "Lab API Login Only" "API Access (Backend Users)"; do
+		api "${ADMIN}" POST users/groups "{\"title\":\"${g}\",\"parent_id\":1}"
+		[ "${CODE}" = 200 ] || die "Could not create group ${g}: $(jerr)"
 	done
 	BASE="$(sql "SELECT id FROM jos_usergroups WHERE title = 'Lab API Login Only'")"
-	A="$(sql "SELECT id FROM jos_usergroups WHERE title = 'Lab API Access'")"
-	B="$(sql "SELECT id FROM jos_usergroups WHERE title = 'Lab Config B'")"
-	CATS="$(sql "SELECT id FROM jos_usergroups WHERE title = 'Lab Category Scoped'")"
+	RECIPE="$(sql "SELECT id FROM jos_usergroups WHERE title = 'API Access (Backend Users)'")"
 
 	local u
-	for u in "base:Lab API Login Only" "authora:Author,Lab API Access" "authorb:Lab Config B" "scoped:Lab Category Scoped"; do
+	for u in "base:Manager,Lab API Login Only" "manager:Manager,API Access (Backend Users)"; do
 		php_cli cli/joomla.php user:add -n --username "${u%%:*}" --name "${u%%:*}" \
 			--password "${USER_PASSWORD}" --email "${u%%:*}@example.com" --usergroup "${u#*:}" >/dev/null
 	done
 
-	for g in "${BASE}" "${A}" "${B}" "${CATS}"; do acl root.1 core.login.api "${g}" 1; done
-	acl root.1 core.login.admin "${B}" 1
-	local c
-	for c in com_content com_media com_tags; do
-		for g in "${A}" "${B}" "${CATS}"; do acl "${c}" core.manage "${g}" 1; done
-	done
-	acl com_media core.create "${CATS}" 1
-	acl com_tags core.create "${CATS}" 1
-	acl com_content.category.2 core.create "${CATS}" 1
-	acl com_content.category.2 core.edit.own "${CATS}" 1
+	for g in "${BASE}" "${RECIPE}"; do acl root.1 core.login.api "${g}" 1; done
+	[ "${HAS_API}" -eq 1 ] && acl root.1 core.api "${RECIPE}" 1
 	sql "UPDATE jos_extensions SET params = JSON_SET(IF(params = '' OR params IS NULL, '{}', params),
-		'\$.allowedUserGroups', JSON_ARRAY('8','${BASE}','${A}','${B}','${CATS}'))
+		'\$.allowedUserGroups', JSON_ARRAY('8','${BASE}','${RECIPE}'))
 		WHERE type = 'plugin' AND folder = 'user' AND element = 'token'"
 
-	local T_BASE T_A T_B T_CATS
+	local T_BASE T_M
 	T_BASE="$(mint_token "$(sql "SELECT id FROM jos_users WHERE username = 'base'")")"
-	T_A="$(mint_token "$(sql "SELECT id FROM jos_users WHERE username = 'authora'")")"
-	T_B="$(mint_token "$(sql "SELECT id FROM jos_users WHERE username = 'authorb'")")"
-	T_CATS="$(mint_token "$(sql "SELECT id FROM jos_users WHERE username = 'scoped'")")"
+	T_M="$(mint_token "$(sql "SELECT id FROM jos_users WHERE username = 'manager'")")"
 
 	# Fixtures owned by the Super User: a published article, a second category, a text custom field.
 	api "${ADMIN}" POST content/articles "$(article_json 'Admin article' admin-article 2 1)"
@@ -283,79 +277,73 @@ run_version() {
 	local FIELD; FIELD="$(jget '.data.id')"
 	[ -n "${FOREIGN}" ] && [ -n "${CAT2}" ] && [ -n "${FIELD}" ] || die "Could not create the Super User fixtures."
 
-	log "Joomla ${JOOMLA}: API Login only (the recipe documented before 5.4.8)"
-	api "${T_BASE}" GET content/articles;                check "read articles" 200 "${CODE}"
-	api "${T_BASE}" POST content/articles "$(article_json 'Base' base 2 0)"
-	check "create an article" 403 "${CODE}"
-	api "${T_BASE}" POST media/files "{\"path\":\"local-images:/grafida/base.png\",\"content\":\"${PNG}\"}"
-	check "upload an image" 403 "${CODE}"
-
-	log "Joomla ${JOOMLA}: config A — Author + API Access (Access Administration Interface on Articles/Media/Tags), no Administrator Login"
+	# Every read Grafida makes, besides config/application
 	local p
-	for p in content/articles 'content/categories?filter%5Bextension%5D=com_content' tags users/levels \
-		languages/content fields/content/articles media/adapters templates/styles/site; do
-		api "${T_A}" GET "${p}"; check "read ${p%%\?*}" 200 "${CODE}"
+	local READS=(content/articles 'content/categories?page%5Blimit%5D=1' tags users/levels
+		languages/content fields/content/articles "fields/content/articles/${FIELD}" media/adapters
+		'media/files/local-images:/' templates/styles/site)
+
+	log "Joomla ${JOOMLA}: a Manager with Web Services Login only"
+	api "${T_BASE}" GET content/articles
+	check "read articles" "$([ "${HAS_API}" -eq 1 ] && echo 403 || echo 200)" "${CODE}"
+	api "not-a-token" GET content/articles
+	check "guard: a bad token is 401, so the 403s here are permission refusals" 401 "${CODE}"
+
+	log "Joomla ${JOOMLA}: the documented recipe — Manager + API Access (Backend Users)"
+	for p in "${READS[@]}"; do
+		api "${T_M}" GET "${p}"; check "read ${p%%\?*}" 200 "${CODE}"
 	done
-	api "${T_A}" GET 'config/application?page%5Boffset%5D=0&page%5Blimit%5D=20'
+	api "${T_M}" GET 'config/application?page%5Boffset%5D=0&page%5Blimit%5D=20'
 	check "read config/application (needs core.admin)" 403 "${CODE}"
 
-	api "${T_A}" POST content/articles "$(article_json 'Own draft' own-draft 2 0)"
+	api "${T_M}" POST content/articles "$(article_json 'Own draft' own-draft 2 0)"
 	check "create an article" 200 "${CODE}"
 	local OWN; OWN="$(jget '.data.id')"
-	api "${T_A}" PATCH "content/articles/${OWN}" '{"introtext":"<p>Edited</p>","fulltext":""}'
+	api "${T_M}" PATCH "content/articles/${OWN}" '{"introtext":"<p>Edited</p>","fulltext":""}'
 	check "edit own unpublished article" 200 "${CODE}"
-	api "${T_A}" POST content/articles "$(article_json 'Asked to publish' asked-to-publish 2 1)"
+	api "${T_M}" POST content/articles "$(article_json 'Asked to publish' asked-to-publish 2 1)"
 	check "create with state=1: request succeeds" 200 "${CODE}"
-	check "create with state=1: saved unpublished, no error" 0 "$(jget '.data.attributes.state')"
-	api "${T_A}" PATCH "content/articles/${FOREIGN}" '{"introtext":"<p>hijacked</p>","fulltext":""}'
-	check "edit someone else's article" 403 "${CODE}"
-	api "${T_A}" DELETE "content/articles/${FOREIGN}"
-	check "delete someone else's article" 403 "${CODE}"
+	check "create with state=1: saved published" 1 "$(jget '.data.attributes.state')"
+	api "${T_M}" PATCH "content/articles/${FOREIGN}" '{"introtext":"<p>Edited by the Manager</p>","fulltext":""}'
+	check "edit someone else's article" 200 "${CODE}"
 
-	api "${T_A}" POST media/files "{\"path\":\"local-images:/grafida/a.png\",\"content\":\"${PNG}\"}"
+	api "${T_M}" POST media/files "{\"path\":\"local-images:/grafida/a.png\",\"content\":\"${PNG}\"}"
 	check "upload an image" 200 "${CODE}"
-	api "${T_A}" PATCH "media/files/local-images:/grafida/a.png" "{\"path\":\"local-images:/grafida/a.png\",\"content\":\"${PNG}\",\"override\":true}"
-	check "overwrite own upload (image editor save; needs Edit on com_media)" 403 "${CODE}"
-	api "${T_A}" PATCH "media/files/local-images:/grafida/a.png" '{"path":"local-images:/grafida/renamed.png","override":false}'
-	check "rename own upload" 403 "${CODE}"
+	api "${T_M}" PATCH "media/files/local-images:/grafida/a.png" "{\"path\":\"local-images:/grafida/a.png\",\"content\":\"${PNG}\",\"override\":true}"
+	check "overwrite own upload (image editor save)" 200 "${CODE}"
+	api "${T_M}" DELETE "media/files/local-images:/grafida/a.png"
+	check "delete own upload" 204 "${CODE}"
 
-	api "${T_A}" POST tags '{"title":"tag-a-grafida-payload","published":1,"language":"*"}'
-	check "create a tag with the pre-fix Grafida payload (no parent_id)" 400 "${CODE}"
+	api "${T_M}" POST tags '{"title":"tag-a-grafida-payload","published":1,"language":"*"}'
+	note "create a tag with the pre-fix Grafida payload (no parent_id)" "${CODE}"
 	note "  … error" "$(jerr)"
-	api "${T_A}" POST tags '{"title":"tag-a","parent_id":1,"description":"","published":1,"language":"*"}'
-	check "create a tag with parent_id + description" 200 "${CODE}"
-	check "  … saved unpublished (no Edit State)" 0 "$(jget '.data.attributes.published')"
+	api "${T_M}" POST tags '{"title":"tag-a","parent_id":1,"description":"","published":1,"language":"*"}'
+	# Before core.api, a write needs core.manage on the component, which a Manager lacks on com_tags
+	check "create a tag with parent_id + description" "$([ "${HAS_API}" -eq 1 ] && echo 200 || echo 403)" "${CODE}"
 
-	api "${T_A}" POST content/categories '{"title":"Author Cat","extension":"com_content","parent_id":1,"published":1,"language":"*","description":""}'
-	check "create an article category (widening)" 200 "${CODE}"
-	check "  … saved unpublished" 0 "$(jget '.data.attributes.published')"
-	api "${T_A}" POST fields/content/articles '{"title":"Author Field","name":"authorfield","label":"Author Field","type":"text","context":"com_content.article","state":1,"language":"*","description":"","default_value":"","group_id":0,"assigned_cat_ids":[],"params":{"hint":""},"fieldparams":{"filter":""},"note":""}'
-	check "create a custom field (widening)" 200 "${CODE}"
-	api "${T_A}" PATCH "content/categories/${CAT2}" '{"title":"hijacked"}'
-	check "edit someone else's category" 403 "${CODE}"
-	api "${T_A}" PATCH "fields/content/articles/${FIELD}" '{"label":"hijacked"}'
-	check "edit someone else's custom field" 403 "${CODE}"
-
-	api "${T_A}" PATCH "content/articles/${OWN}" '{"introtext":"<p>With field</p>","fulltext":"","com_fields":{"subtitle":"value-1"}}'
-	check "custom field value without Edit Custom Field Value: request" 200 "${CODE}"
+	api "${T_M}" PATCH "content/articles/${OWN}" '{"introtext":"<p>With field</p>","fulltext":"","com_fields":{"subtitle":"value-1"}}'
+	check "custom field value on default Manager permissions: request" 200 "${CODE}"
 	check "  … value silently dropped" "" "$(sql "SELECT value FROM jos_fields_values WHERE field_id = ${FIELD} AND item_id = '${OWN}'")"
-	acl com_content core.edit.value "${A}" 1
-	api "${T_A}" PATCH "content/articles/${OWN}" '{"introtext":"<p>With field</p>","fulltext":"","com_fields":{"subtitle":"value-2"}}'
+	acl com_content core.edit.value "${RECIPE}" 1
+	api "${T_M}" PATCH "content/articles/${OWN}" '{"introtext":"<p>With field</p>","fulltext":"","com_fields":{"subtitle":"value-2"}}'
 	check "custom field value with Edit Custom Field Value on Articles" value-2 "$(sql "SELECT value FROM jos_fields_values WHERE field_id = ${FIELD} AND item_id = '${OWN}'")"
 
+	# A back-end user may be refused Edit State, which is the case ApiClient's PATCH retry covers
 	log "Joomla ${JOOMLA}: editing an article that has been published, without Edit State"
 	api "${ADMIN}" PATCH "content/articles/${OWN}" '{"state":1,"publish_down":"2031-01-01 00:00:00"}'
+	acl com_content core.edit.state "${RECIPE}" 0
 	local UP DOWN
 	UP="$(sql "SELECT publish_up FROM jos_content WHERE id = ${OWN}")"
 	DOWN="$(sql "SELECT publish_down FROM jos_content WHERE id = ${OWN}")"
-	api "${T_A}" PATCH "content/articles/${OWN}" "$(article_json 'Own draft' own-draft 2 1)"
+	api "${T_M}" PATCH "content/articles/${OWN}" "$(article_json 'Own draft' own-draft 2 1)"
 	check "Grafida-style PATCH (dates omitted, backfilled by Joomla)" 500 "${CODE}"
 	note "  … error" "$(jerr)"
-	api "${T_A}" PATCH "content/articles/${OWN}" "$(article_json 'Own draft' own-draft 2 1 '"publish_up":null,"publish_down":null')"
+	api "${T_M}" PATCH "content/articles/${OWN}" "$(article_json 'Own draft' own-draft 2 1 '"publish_up":null,"publish_down":null')"
 	check "same PATCH with publish_up/publish_down null" 200 "${CODE}"
 	check "  … publish_up kept" "${UP}" "$(sql "SELECT publish_up FROM jos_content WHERE id = ${OWN}")"
 	check "  … publish_down kept" "${DOWN}" "$(sql "SELECT publish_down FROM jos_content WHERE id = ${OWN}")"
 	check "  … still published" 1 "$(sql "SELECT state FROM jos_content WHERE id = ${OWN}")"
+	acl com_content core.edit.state "${RECIPE}" unset
 
 	api "${ADMIN}" PATCH "content/articles/${FOREIGN}" '{"publish_down":"2032-01-01 00:00:00"}'
 	UP="$(sql "SELECT publish_up FROM jos_content WHERE id = ${FOREIGN}")"
@@ -366,27 +354,7 @@ run_version() {
 	check "  … publish_down kept" "${DOWN}" "$(sql "SELECT publish_down FROM jos_content WHERE id = ${FOREIGN}")"
 
 	log "Joomla ${JOOMLA}: back-end login"
-	admin_login authora; check "config A: Administrator login refused" out "${LOGIN}"
-	admin_login authorb; check "config B: Administrator login allowed" in "${LOGIN}"
-	for p in 'option=com_content&view=articles' 'option=com_categories&view=categories&extension=com_content' \
-		'option=com_fields&view=fields&context=com_content.article' 'option=com_media' 'option=com_tags&view=tags'; do
-		check "config B reaches ${p}" 200 "$(admin_page "${p}")"
-	done
-	for p in 'option=com_users&view=users' 'option=com_config' 'option=com_plugins&view=plugins' \
-		'option=com_installer&view=manage' 'option=com_modules' 'option=com_templates'; do
-		check "config B refused ${p}" 403 "$(admin_page "${p}")"
-	done
-
-	log "Joomla ${JOOMLA}: create rights on one category only (child of Registered)"
-	api "${T_CATS}" POST content/articles "$(article_json 'Scoped in 2' scoped-2 2 0)"
-	check "create an article in the permitted category" 200 "${CODE}"
-	api "${T_CATS}" POST content/articles "$(article_json 'Scoped elsewhere' scoped-elsewhere "${CAT2}" 0)"
-	check "create an article in a category WITHOUT create permission" 200 "${CODE}"
-	note "  … landed in category" "$(jget '.data.relationships.category.data.id // .data.attributes.catid // "?"')"
-	api "${T_CATS}" POST content/categories '{"title":"Scoped Cat","extension":"com_content","parent_id":1,"published":1,"language":"*","description":""}'
-	check "create an article category" 200 "${CODE}"
-	api "${T_CATS}" POST fields/content/articles '{"title":"Scoped Field","name":"scopedfield","label":"Scoped Field","type":"text","context":"com_content.article","state":1,"language":"*","description":"","default_value":"","group_id":0,"assigned_cat_ids":[],"params":{"hint":""},"fieldparams":{"filter":""},"note":""}'
-	check "create a custom field (no per-category fallback)" 403 "${CODE}"
+	admin_login manager; check "the Manager is a back-end user" in "${LOGIN}"
 }
 
 for v in "${VERSIONS[@]}"; do

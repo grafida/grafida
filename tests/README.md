@@ -38,25 +38,25 @@ regenerate. The format — and the seven rules a case has to obey — is documen
 
 `tests/Unit/Support/FakeTransport` answers whatever URL it is told to, so a test built on it
 silently plays a user who may do anything. `tests/Unit/Support/JoomlaSiteTransport` is keyed on the
-API *route* instead and starts from a role: `AUTHOR` (the default) answers 403 on
+API *route* instead and starts from a role: `MANAGER` (the default) answers 403 on
 `config/application` (the one read that needs `core.admin`), `SUPER_USER` serves it. Every other read
-is open to any token holder — Joomla's API puts no permission check on reads. Anything else a token's
+is served, as Joomla did before 5.4.11 / 6.2.1; from those releases each read needs `core.api` on its
+component, so a test of such a user denies the routes itself. Anything else a token's
 user may or may not do depends on the site's permission set, so a test denies it explicitly with
-`->deny('POST', 'tags')`. See `AuthorTokenReferenceTest` and `AuthorTokenPublishTest`.
+`->deny('POST', 'tags')`. See `ManagerTokenReferenceTest` and `ManagerTokenPublishTest`.
 
 What a real Joomla site lets such a user do is measured, not assumed, by the lab below.
 
 ### The Joomla API permissions lab (`tests/lab/joomla-acl/`)
 
-A throwaway Joomla in Docker, provisioned with an Author-based group per permission recipe, against
-which `run.sh` replays Grafida's API calls and checks each answer — which writes need which
-permissions, what is silently downgraded or dropped, and whether the recipe Grafida documents for
-non-Super-Users keeps them out of the back-end. It is **not** part of `composer test`: it downloads
+A throwaway Joomla in Docker, with a Manager set up the way `docs/Custom-API-Access.md` says, against
+which `run.sh` replays Grafida's API calls and checks each answer — which writes Joomla refuses and
+what is silently dropped. It is **not** part of `composer test`: it downloads
 Joomla from GitHub and takes a few minutes per version. Run it when a Joomla release touches the
 API's access checks, or before changing what `docs/Custom-API-Access.md` tells people to set up:
 
 ```bash
-tests/lab/joomla-acl/run.sh 5.4 6.1 6.2     # newest stable of each; exit 0 = every check as expected
+tests/lab/joomla-acl/run.sh 5.4.10 5.4.11 6.1.4 6.2.1   # both sides of core.api; exit 0 = as expected
 tests/lab/joomla-acl/run.sh --keep 6.2      # leave the site up at http://127.0.0.1:18620 afterwards
 ```
 

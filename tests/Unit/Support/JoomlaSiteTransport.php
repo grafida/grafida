@@ -20,24 +20,22 @@ use Grafida\Http\Transport;
  * {@see FakeTransport} answers whatever URL it is told to, so every test built
  * on it silently plays a Super User: nothing ever says "no". This one is keyed
  * on the *route* and starts from a profile of what the token's user may do, so
- * a test can say "this is an Author" and get the answers such a token really
+ * a test can say "this is a Manager" and get the answers such a token really
  * gets.
  *
- * ⚠️ The {@see self::AUTHOR} profile denies only what no author can have:
- * `GET v1/config/application`, whose controller demands `core.admin`. Joomla's
- * API puts no permission check on any other read — `templates/styles/site`
- * included, which answers an Author's token with a 200 (measured on 5.4.10,
- * 6.1.4 and 6.2.0 by `tests/lab/joomla-acl`). Every *write* an author's rights
- * depend on — creating tags, uploading media, editing another user's article —
- * varies with the site's own permission set (and since Joomla 5.4.8 / 6.1.3
- * needs Access Administration Interface on the component too), so a test that
- * wants it denied says so with {@see self::deny()} instead of this class
- * guessing at Joomla's defaults.
+ * ⚠️ The {@see self::MANAGER} profile denies only what no Manager can have:
+ * `GET v1/config/application`, whose controller demands `core.admin`. Every
+ * other read is served, which is what Joomla did before 5.4.11 / 6.2.1. From
+ * those releases each read needs `core.api` on the component it routes to, and
+ * every *write* has always depended on the site's own permission set — so a
+ * test that wants a route refused says so with {@see self::deny()} instead of
+ * this class guessing at a site's permissions (measured by
+ * `tests/lab/joomla-acl`).
  */
 final class JoomlaSiteTransport implements Transport
 {
     public const SUPER_USER = 'super-user';
-    public const AUTHOR     = 'author';
+    public const MANAGER    = 'manager';
 
     private const JSON_API = ['Content-Type' => 'application/vnd.api+json'];
 
@@ -48,7 +46,7 @@ final class JoomlaSiteTransport implements Transport
     public array $requests = [];
 
     public function __construct(
-        string $role = self::AUTHOR,
+        string $role = self::MANAGER,
         private readonly string $apiBase = 'https://example.com/api/index.php',
     ) {
         $this->routes = [
@@ -59,7 +57,7 @@ final class JoomlaSiteTransport implements Transport
             'GET fields/content/articles'   => self::collection([[7, ['name' => 'colour', 'type' => 'text']]]),
             'GET fields/content/articles/7' => self::resource(7, ['name' => 'colour', 'assigned_cat_ids' => [2]]),
             'GET media/adapters'            => self::collection([[1, ['provider_id' => 'local', 'name' => 'images', 'path' => 'local-images:/']]]),
-            'POST content/articles'         => self::resource(42, ['title' => 'Author article'], 201, 'articles'),
+            'POST content/articles'         => self::resource(42, ['title' => 'Manager article'], 201, 'articles'),
             'POST tags'                     => self::resource(99, ['title' => 'New tag'], 201, 'tags'),
             'POST media/files'              => self::resource(1, [
                 'path'  => 'local-images:/grafida/x.png',

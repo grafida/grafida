@@ -53,9 +53,9 @@ final class ApiClientTest extends TestCase
         $jsonApi = ['Content-Type' => 'application/vnd.api+json'];
         $transport = new FakeTransport();
         // First candidate fails at transport level, second works.
-        $transport->throwFor('https://example.com/api/index.php/v1/users/levels');
+        $transport->throwFor('https://example.com/api/index.php/v1/content/categories?page%5Blimit%5D=1');
         $transport->on(
-            'https://example.com/api/v1/users/levels',
+            'https://example.com/api/v1/content/categories?page%5Blimit%5D=1',
             new HttpResponse(200, '{"data":[{"type":"levels","id":"1","attributes":{"title":"Public"}}]}', $jsonApi)
         );
 

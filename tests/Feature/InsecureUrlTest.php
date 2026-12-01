@@ -40,7 +40,7 @@ final class InsecureUrlTest extends TestCase
     private function kernelThatWouldAnswerHttp(): Kernel
     {
         $fake = (new FakeTransport())->on(
-            'http://example.test/index.php/api/v1/users/levels',
+            'http://example.test/index.php/api/v1/content/categories?page%5Blimit%5D=1',
             new \Grafida\Http\HttpResponse(
                 200,
                 '{"data":[]}',
@@ -83,7 +83,7 @@ final class InsecureUrlTest extends TestCase
     private function kernelWithSeededSite(string $seedUrl = 'https://example.test'): array
     {
         $fake = (new FakeTransport())->on(
-            'http://example.test/index.php/api/v1/users/levels',
+            'http://example.test/index.php/api/v1/content/categories?page%5Blimit%5D=1',
             new \Grafida\Http\HttpResponse(
                 200,
                 '{"data":[]}',

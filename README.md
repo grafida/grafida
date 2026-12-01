@@ -29,7 +29,7 @@ You own your data. You don't give up your privacy. You are in control.
 > Grafida is focused on content _authoring_, not content management. It only provides an essential subset of features compared to the full Joomla! article editor page.
 
 > [!WARNING]
-> As of Joomla 5.4.8 and 6.1.3, Joomla's API refuses to create or edit content for users without the "Access Administration Interface" permission on the component, even if they can do the same on the front-end. Authors and other non-Super-Users can still use Grafida: grant that permission on Articles, Media and Tags only, which does not give them back-end access. See [Custom API access](https://grafida.app/docs/desktop/Custom-API-Access.html).
+> Grafida works with Super Users and with other users who have **back-end access**, such as Managers and Administrators; the latter need some set-up on the site. For security and privacy reasons, accounts which can only log into the front-end are not supported. See [Custom API access](https://grafida.app/docs/desktop/Custom-API-Access.html).
 
 ## License
 

@@ -41,7 +41,7 @@ final class StorageServiceTest extends TestCase
         );
 
         return (new FakeTransport())
-            ->on('https://example.com/api/index.php/v1/users/levels', $ok);
+            ->on('https://example.com/api/index.php/v1/content/categories?page%5Blimit%5D=1', $ok);
     }
 
     /**
