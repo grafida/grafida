@@ -3,7 +3,7 @@
 - A Joomla **5.4 or 6.x** site with the Web Services API enabled, and an API token for an account
   authorised for API access. Super Users work by default. Other accounts must have back-end access, e.g.
   Managers and Administrators, and need some set-up on the site. Front-end-only accounts are not
-  supported. See [Custom API access](https://grafida.app/docs/desktop/Custom-API-Access.html).
+  supported. See [Custom API access](https://grafida.app/docs/desktop/custom-api-access).
 - To run a pre-built release:
   - **macOS 12 Monterey or later**, on Apple Silicon or on an Intel Mac. macOS 27 is the last macOS
     for Intel Macs: when macOS 28 drops Intel and Rosetta 2, Grafida for Intel Macs becomes
@@ -16,4 +16,4 @@
     later: Ubuntu 22.04, Debian 12, Fedora and Arch are new enough. The packages are
     `libwebkit2gtk-4.1-0` and `libgtk-3-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora and
     `webkit2gtk-4.1` on Arch. Spell checking also needs a Hunspell dictionary for each language you
-    write in; see [Editing Articles](https://grafida.app/docs/desktop/Editing-Articles.html#spell-checking).
+    write in; see [Editing Articles](https://grafida.app/docs/desktop/editing-articles#spell-checking).

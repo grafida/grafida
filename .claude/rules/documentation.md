@@ -22,7 +22,9 @@ The website and app deliberately share one predictable source format.
 ## Source-format rules
 
 - **One flat directory, one file per page.** The file name is the page slug:
-  `Custom-API-Access.md` → the website's "Custom API Access" page. Slugs are `[A-Za-z0-9_-]+` — that
+  `Custom-API-Access.md` → the website's "Custom API Access" page, served at
+  `https://grafida.app/docs/desktop/custom-api-access` (slug lower-cased, no `.html`; `Home` is
+  `…/docs/desktop` itself). Slugs are `[A-Za-z0-9_-]+` — that
   same character class is the route placeholder (`{key}`) *and* the file name, so a space or a
   slash in a slug is not a style question, it is a 404.
 - ⚠️ **No YAML front matter.** Page metadata lives in `docs/_manifest.json` instead.

@@ -5,7 +5,7 @@
 * **Accounts without back-end access are no longer supported.** For security and privacy reasons,
   connect Grafida with a Super User, or with an account which has back-end access (e.g. a Manager or
   an Administrator) set up as described in
-  [Custom API access](https://grafida.app/docs/desktop/Custom-API-Access.html). A front-end user
+  [Custom API access](https://grafida.app/docs/desktop/custom-api-access). A front-end user
   with API access can read data well beyond their role, such as your site's list of user accounts.
 * **Grafida runs on its own native shell.** Up to 0.3 Grafida ran on Boson, a third-party PHP
   desktop runtime. It now runs in a native shell of its own, with the PHP back end as a separate
@@ -78,7 +78,7 @@ Intel builds, and the update check stops offering new releases to Intel Macs.
 later and WebKitGTK 6.0, which ruled out long-term-support distributions such as Ubuntu 22.04. It
 now needs GTK 3 and WebKitGTK 4.1 (2.40 or later), which are older and more widely available. Your
 distribution may not have them installed yet, even if 0.3 ran on it. Before you start 0.4, read the
-[Requirements](https://grafida.app/docs/desktop/Requirements.html) page and install the packages it
+[Requirements](https://grafida.app/docs/desktop/requirements) page and install the packages it
 lists for your distribution. Among them is `secret-tool`, which Ubuntu and Debian do not install by
 default, and which Grafida needs to keep your tokens in your desktop's secret store.
 
@@ -123,6 +123,7 @@ task-manager pin you made for 0.3 stops working, so pin Grafida again after the 
 * 🐞 [MEDIUM] An AI tool pointed at a specific AI service could not be switched back to the default one
 * 🐞 [MEDIUM] Leaving the article did not stop an AI reply in progress
 * 🐞 [MEDIUM] The Articles screen kept a hidden loading spinner animating, using CPU while idle (gh-86)
+* 🐞 [LOW] Help: opening a page on the web, and the documentation link on its home page, led to Page Not Found
 * 🐞 [LOW] An upgrade could keep an outdated translation or migration, and a removed language stayed selectable (gh-86)
 * 🐞 [LOW] The window's title bar stayed light when Grafida started in dark mode (gh-92)
 * 🐞 [LOW] Linux, KDE Plasma: the window's title bar stayed light in dark mode (gh-92)

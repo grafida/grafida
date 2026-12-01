@@ -8177,12 +8177,12 @@ async function exportRequestLogHandler() {
 // interface language like everything else.
 
 /** Grafida.app documentation base for "read this page on the web". */
-const HELP_WEB_URL = 'https://grafida.app/docs/desktop/';
+const HELP_WEB_URL = 'https://grafida.app/docs/desktop';
 
 /** Return the published website URL for an in-app documentation page. */
 function helpWebUrl(slug) {
-    const page = slug === 'Home' ? 'index' : encodeURIComponent(slug);
-    return HELP_WEB_URL + page + '.html';
+    // The website serves each page under its lower-cased slug, and Home as the section itself
+    return slug === 'Home' ? HELP_WEB_URL : HELP_WEB_URL + '/' + encodeURIComponent(slug.toLowerCase());
 }
 
 /** Where focus goes back to when Help closes: whatever opened it. */

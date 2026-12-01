@@ -42,6 +42,7 @@ Grafida 0.4
 # [MEDIUM] An AI tool pointed at a specific AI service could not be switched back to the default one
 # [MEDIUM] Leaving the article did not stop an AI reply in progress
 # [MEDIUM] The Articles screen kept a hidden loading spinner animating, using CPU while idle (gh-86)
+# [LOW] Help: opening a page on the web, and the documentation link on its home page, led to Page Not Found
 # [LOW] An upgrade could keep an outdated translation or migration, and a removed language stayed selectable (gh-86)
 # [LOW] The window's title bar stayed light when Grafida started in dark mode (gh-92)
 # [LOW] Linux, KDE Plasma: the window's title bar stayed light in dark mode (gh-92)
