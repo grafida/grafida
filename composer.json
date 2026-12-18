@@ -78,6 +78,10 @@
         "test:feature": "phpunit --testsuite=feature --testdox",
         "test:integration": "phpunit --testsuite=integration --testdox",
         "test:pipe": "phpunit --testsuite=pipe",
+        "test:lab": [
+            "Composer\\Config::disableProcessTimeout",
+            "tests/lab/joomla-acl/run.sh"
+        ],
         "shell:dev": [
             "Composer\\Config::disableProcessTimeout",
             "cargo run --manifest-path ../shell/Cargo.toml --features automation -- --dev ."

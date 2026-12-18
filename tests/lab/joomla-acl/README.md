@@ -30,6 +30,13 @@ one after the other, as usual.
 ./run.sh --matrix --parallel=3 5.4 6.1 6.2
 ```
 
+Without versions on the command line, a matrix run tests the versions in [matrix.env](matrix.env) — the ones the lab
+is about. A plain run tests the newest stable release only.
+
+The matrix may be the default: the Phing properties `e2e.matrix` and `e2e.matrix.parallel` say so, and then
+`phing test` runs the whole matrix, in parallel, on the E2E host, without saying so on the command line. See
+"Remote host" below and the shared buildfiles README ("The matrix by default").
+
 Exit status 0 means every check matched its expectation. A `FAIL` line means a Joomla release changed
 behaviour Grafida or its documentation relies on — read it before changing the expectation. `NOTE`
 lines are recorded, not judged.

@@ -17,7 +17,8 @@
 #   --host    Run everything on HOST over SSH, or "local" (default: see README.md "Remote host").
 #   --slot    With a remote host: the number of the slot to use again.
 #   --matrix   Treat the versions as a matrix: they run one after the other, or, with --parallel, at
-#              the same time, each in a slot of its own.
+#              the same time, each in a slot of its own. The matrix may be the default: the Phing properties
+#              e2e.matrix and e2e.matrix.parallel say so (see README.md "Remote host").
 #   --parallel N
 #              With --matrix, run up to N versions at the same time, each in a slot of its own. Needs a
 #              remote host; see README.md "Remote host".
@@ -52,7 +53,6 @@ E2E_ENV=(HTTP_PORT PHP_VERSION APACHE_VERSION MARIADB_VERSION)
 
 # The arguments, read before the run starts: the client needs the matrix entries before it hands
 # the run over to the host.
-ALL_ARGS=("$@")
 KEEP=0
 MATRIX=0
 PARALLEL=1
@@ -71,25 +71,54 @@ while [ $# -gt 0 ]; do
 		*)                VERSIONS+=("$1"); shift ;;
 	esac
 done
-[ "${#VERSIONS[@]}" -eq 0 ] && VERSIONS=(6.2)
 
-# The version matrix, for a run which runs its entries at the same time (--parallel): the entries are
-# the versions, one per entry. The client gives each of them a slot of its own.
-E2E_MATRIX_ARGS=()
-if [ "${PARALLEL}" -gt 1 ]; then
-	[ "${MATRIX}" -eq 1 ] || die "--parallel needs --matrix: there is no matrix to run in parallel."
+# The matrix may be the default: the Phing properties say so (e2e.matrix, e2e.matrix.parallel). The client reads the
+# same values; the lab needs them here, to know whether the versions are the run's arguments (one run) or the matrix's
+# entries (one per entry).
+LAB_MAIN="$(e2e_main_repo "${REPO_ROOT}")" || die "Could not find the repository."
 
-	for version in "${VERSIONS[@]}"; do
-		E2E_MATRIX_ARGS+=("${version}")
-	done
+e2e_resolve E2E_MATRIX e2e.matrix "" "${E2E_CONFIG_FILE:-}" "${REPO_ROOT}" "${LAB_MAIN}"
+if [ -n "${E2E_VALUE}" ] && [ "${E2E_VALUE}" = "1" ] && [ "${MATRIX}" -eq 0 ]; then
+	MATRIX=1
+	RUN_ARGS+=("--matrix")
 fi
 
-if [ "${PARALLEL}" -gt 1 ]; then
-	# The versions are the matrix entries: the client passes each of them to the entry which tests it.
-	# The other arguments are the run's.
+e2e_resolve E2E_MATRIX_PARALLEL e2e.matrix.parallel "" "${E2E_CONFIG_FILE:-}" "${REPO_ROOT}" "${LAB_MAIN}"
+if [ "${MATRIX}" -eq 1 ] && [ "${PARALLEL}" -eq 1 ] && [ -n "${E2E_VALUE}" ] && [ "${E2E_VALUE}" != "1" ]; then
+	PARALLEL="${E2E_VALUE}"
+	RUN_ARGS+=("--parallel=${PARALLEL}")
+fi
+
+# The versions the matrix tests: the ones named on the command line, or the ones in matrix.env: the versions the lab
+# is about. They are the matrix's entries: the client gives each of them a slot of its own.
+E2E_MATRIX_ARGS=()
+if [ "${#VERSIONS[@]}" -gt 0 ]; then
+	E2E_MATRIX_ARGS=("${VERSIONS[@]}")
+else
+	# The list is read in a subshell: the file's variables must not leak into this run.
+	while IFS= read -r version; do
+		[ -n "${version}" ] || continue
+		E2E_MATRIX_ARGS+=("${version}")
+	done < <(
+		(
+			. "${HERE}/matrix.env"
+			for version in ${VERSIONS_MATRIX:-}; do
+				echo "${version}"
+			done
+		)
+	)
+fi
+
+# Without versions on the command line, a plain run tests the newest stable release.
+[ "${#VERSIONS[@]}" -eq 0 ] && VERSIONS=(6.2)
+
+if [ "${PARALLEL}" -gt 1 ] && [ "${MATRIX}" -eq 1 ]; then
+	# The versions are the matrix entries: the client passes each of them to the entry which tests it. The other
+	# arguments are the run's.
 	e2e_remote "${BASH_SOURCE[0]}" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"}
 else
-	e2e_remote "${BASH_SOURCE[0]}" ${ALL_ARGS[@]+"${ALL_ARGS[@]}"}
+	# The versions are the run's arguments.
+	e2e_remote "${BASH_SOURCE[0]}" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} ${VERSIONS[@]+"${VERSIONS[@]}"}
 fi
 # On a remote E2E host: this run's own port, whatever the environment says.
 e2e_apply_overrides
@@ -402,7 +431,13 @@ run_version() {
 	admin_login manager; check "the Manager is a back-end user" in "${LOGIN}"
 }
 
-for v in "${VERSIONS[@]}"; do
+# A matrix run tests the versions of the matrix; a plain run the ones it was given.
+RUN_VERSIONS=("${VERSIONS[@]}")
+if [ "${MATRIX}" -eq 1 ] && [ "${#E2E_MATRIX_ARGS[@]}" -gt 0 ]; then
+	RUN_VERSIONS=("${E2E_MATRIX_ARGS[@]}")
+fi
+
+for v in "${RUN_VERSIONS[@]}"; do
 	run_version "${v}"
 done
 

@@ -162,6 +162,22 @@
 
 	<!--
 	====================================================================================================
+	Tasks - Test
+
+	`test` runs the Joomla API permissions lab: the whole version matrix, in parallel, on the E2E host. The
+	matrix may be the default: the Phing properties e2e.matrix and e2e.matrix.parallel say so (see the shared
+	buildfiles README, "The matrix by default"). `tests` runs the PHPUnit suite.
+	====================================================================================================
+	-->
+
+	<target name="test" description="Run the Joomla API permissions lab (the whole version matrix, on the E2E host)">
+		<exec executable="composer" dir="${dirs.root}" passthru="true" checkreturn="true">
+			<arg value="test:lab" />
+		</exec>
+	</target>
+
+	<!--
+	====================================================================================================
 	Tasks - Run
 
 	`run` starts Grafida in the native shell's dev mode on this host: the sibling ../shell clone, built
