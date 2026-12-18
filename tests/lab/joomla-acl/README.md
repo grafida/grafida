@@ -22,6 +22,14 @@ applies. Pass full versions to test both sides of a change:
 ./run.sh --keep 6.2         # leave the last site running at http://127.0.0.1:18620
 ```
 
+With `--matrix --parallel=N` the versions run **at the same time**, each in a slot of its own on the remote
+host: its own staging tree, Compose project and port. `--parallel` needs a remote host; locally the versions run
+one after the other, as usual.
+
+```bash
+./run.sh --matrix --parallel=3 5.4 6.1 6.2
+```
+
 Exit status 0 means every check matched its expectation. A `FAIL` line means a Joomla release changed
 behaviour Grafida or its documentation relies on — read it before changing the expectation. `NOTE`
 lines are recorded, not judged.

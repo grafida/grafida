@@ -16,6 +16,11 @@
 #   --keep    Leave the last version's stack running at http://127.0.0.1:$HTTP_PORT for poking at.
 #   --host    Run everything on HOST over SSH, or "local" (default: see README.md "Remote host").
 #   --slot    With a remote host: the number of the slot to use again.
+#   --matrix   Treat the versions as a matrix: they run one after the other, or, with --parallel, at
+#              the same time, each in a slot of its own.
+#   --parallel N
+#              With --matrix, run up to N versions at the same time, each in a slot of its own. Needs a
+#              remote host; see README.md "Remote host".
 #
 # Environment: HTTP_PORT (18620), PHP_VERSION (8.4), APACHE_VERSION (2.4), MARIADB_VERSION (11).
 #
@@ -45,7 +50,47 @@ E2E_KEEP_FLAGS=(--keep)
 E2E_DOWN_HINT="run the lab again with the same --host and without --keep (add --slot=N if you keep several slots); it re-runs the checks, then removes the stack"
 E2E_ENV=(HTTP_PORT PHP_VERSION APACHE_VERSION MARIADB_VERSION)
 
-e2e_remote "${BASH_SOURCE[0]}" "$@"
+# The arguments, read before the run starts: the client needs the matrix entries before it hands
+# the run over to the host.
+ALL_ARGS=("$@")
+KEEP=0
+MATRIX=0
+PARALLEL=1
+VERSIONS=()
+RUN_ARGS=()
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--keep)           KEEP=1; RUN_ARGS+=("$1"); shift ;;
+		--matrix)         MATRIX=1; RUN_ARGS+=("$1"); shift ;;
+		--parallel)       [ $# -ge 2 ] || die "--parallel needs a number."; PARALLEL="$2"; RUN_ARGS+=("$1" "$2"); shift 2 ;;
+		--parallel=*)     PARALLEL="${1#*=}"; RUN_ARGS+=("$1"); shift ;;
+		--host|--slot)    [ $# -ge 2 ] || die "$1 requires a value"; RUN_ARGS+=("$1" "$2"); shift 2 ;;
+		--host=*|--slot=*) RUN_ARGS+=("$1"); shift ;;
+		-h|--help)        sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		*)                VERSIONS+=("$1"); shift ;;
+	esac
+done
+[ "${#VERSIONS[@]}" -eq 0 ] && VERSIONS=(6.2)
+
+# The version matrix, for a run which runs its entries at the same time (--parallel): the entries are
+# the versions, one per entry. The client gives each of them a slot of its own.
+E2E_MATRIX_ARGS=()
+if [ "${PARALLEL}" -gt 1 ]; then
+	[ "${MATRIX}" -eq 1 ] || die "--parallel needs --matrix: there is no matrix to run in parallel."
+
+	for version in "${VERSIONS[@]}"; do
+		E2E_MATRIX_ARGS+=("${version}")
+	done
+fi
+
+if [ "${PARALLEL}" -gt 1 ]; then
+	# The versions are the matrix entries: the client passes each of them to the entry which tests it.
+	# The other arguments are the run's.
+	e2e_remote "${BASH_SOURCE[0]}" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"}
+else
+	e2e_remote "${BASH_SOURCE[0]}" ${ALL_ARGS[@]+"${ALL_ARGS[@]}"}
+fi
 # On a remote E2E host: this run's own port, whatever the environment says.
 e2e_apply_overrides
 
@@ -62,25 +107,6 @@ SITE="http://127.0.0.1:${HTTP_PORT}"
 API="${SITE}/api/index.php/v1"
 ADMIN_PASSWORD='Lab-Admin-Passw0rd!'
 USER_PASSWORD='Lab-User-Passw0rd!'
-
-KEEP=0
-VERSIONS=()
-SKIP_VALUE=0
-for arg in "$@"; do
-	if [ "${SKIP_VALUE}" -eq 1 ]; then
-		SKIP_VALUE=0
-		continue
-	fi
-
-	case "${arg}" in
-		--keep) KEEP=1 ;;
-		--host|--slot) SKIP_VALUE=1 ;;   # read by e2e_remote above
-		--host=*|--slot=*) ;;
-		-h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-		*) VERSIONS+=("${arg}") ;;
-	esac
-done
-[ "${#VERSIONS[@]}" -eq 0 ] && VERSIONS=(6.2)
 
 DC() { docker compose -f "${HERE}/docker-compose.yml" "$@"; }
 php_cli() { DC exec -T -w /var/www/html php php "$@"; }
@@ -163,16 +189,35 @@ jerr() { jget '.errors[0].detail // .errors[0].title // empty' | sed 's# in /var
 LOGIN=""
 ADMIN_JAR=""
 admin_login() {
-	local username="$1" jar page tok home
-	jar="$(mktemp)"
-	page="$(curl -s -c "${jar}" -b "${jar}" "${SITE}/administrator/index.php")"
-	tok="$(printf '%s' "${page}" | grep -oE 'name="[0-9a-f]{32}" value="1"' | head -1 | cut -d'"' -f2)"
-	curl -s -c "${jar}" -b "${jar}" -o /dev/null "${SITE}/administrator/index.php" \
-		--data-urlencode "username=${username}" --data-urlencode "passwd=${USER_PASSWORD}" \
-		-d "option=com_login&task=login&return=aW5kZXgucGhw&${tok}=1"
-	home="$(curl -s -c "${jar}" -b "${jar}" "${SITE}/administrator/index.php")"
-	ADMIN_JAR="${jar}"
-	if printf '%s' "${home}" | grep -q 'task=logout'; then LOGIN=in; else LOGIN=out; fi
+	local username="$1" jar page tok home attempt
+
+	# The back-end login is a form POST whose CSRF token comes from the login page. When several
+	# labs run at once on one host, a single attempt can come back without that token, or the POST
+	# can be refused: the check then fails although nothing is wrong with the site. The lab measures
+	# what a Manager can do, not how reliable the network is, so the login is retried.
+	for attempt in 1 2 3; do
+		jar="$(mktemp)"
+		page="$(curl -s -c "${jar}" -b "${jar}" "${SITE}/administrator/index.php")"
+		tok="$(printf '%s' "${page}" | grep -oE 'name="[0-9a-f]{32}" value="1"' | head -1 | cut -d'"' -f2)"
+
+		if [ -n "${tok}" ]; then
+			curl -s -c "${jar}" -b "${jar}" -o /dev/null "${SITE}/administrator/index.php" \
+				--data-urlencode "username=${username}" --data-urlencode "passwd=${USER_PASSWORD}" \
+				-d "option=com_login&task=login&return=aW5kZXgucGhw&${tok}=1"
+			home="$(curl -s -c "${jar}" -b "${jar}" "${SITE}/administrator/index.php")"
+
+			if printf '%s' "${home}" | grep -q 'task=logout'; then
+				ADMIN_JAR="${jar}"
+				LOGIN=in
+				return 0
+			fi
+		fi
+
+		rm -f "${jar}"
+	done
+
+	ADMIN_JAR=""
+	LOGIN=out
 }
 
 # ---------------------------------------------------------------------------------------------------
